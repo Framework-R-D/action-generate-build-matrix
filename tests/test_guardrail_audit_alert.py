@@ -59,7 +59,11 @@ class GuardrailAlertTests(unittest.TestCase):
                 "import json, os, sys\n"
                 'with open(os.environ["CURL_ARGS"], "w") as stream:\n'
                 "    json.dump(sys.argv[1:], stream)\n"
-                'print("ok")\nprint(os.environ["HTTP_STATUS"])\n'
+                'print("ok", end="")\n'
+                'if "--write-out" in sys.argv:\n'
+                '    pattern = sys.argv[sys.argv.index("--write-out") + 1]\n'
+                '    print(pattern.replace(r"\\n", "\\n").replace("%{http_code}", '
+                'os.environ["HTTP_STATUS"]), end="")\n'
                 'sys.exit(int(os.environ["CURL_EXIT"]))\n'
             )
             curl.chmod(0o755)
@@ -148,7 +152,7 @@ class GuardrailAlertTests(unittest.TestCase):
     def test_forced_push_alerts_without_lookup(self) -> None:
         """A force push never earns a PR exemption, including bot pushes."""
         result, curl, gh = self.run_script(
-            FORCED_PUSH="true", GH_EXIT="1", ACTOR="dependabot[bot]", PUSHED_AT=""
+            FORCED_PUSH="true", GH_EXIT="1", ACTOR="dependabot[bot]", PUSHED_AT=str(PUSH_TIME)
         )
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIsNotNone(curl)
