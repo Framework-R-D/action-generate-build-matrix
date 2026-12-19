@@ -1,7 +1,8 @@
-"""Keep the CI tool installer on the fixed uv release."""
+"""Keep the CI tool installer pinned to a stable, patched uv release."""
 
 from __future__ import annotations
 
+import re
 import shlex
 import tomllib
 import unittest
@@ -9,22 +10,54 @@ from pathlib import Path
 
 import yaml
 
+# First patched release for https://github.com/advisories/GHSA-hq85-5cpj-mr62.
+MINIMUM_UV = (0, 13, 4)
+
+
+def pinned_uv_version(requirements: list[str]) -> str:
+    """Require one unconditional exact pin to a stable uv release at or above the floor."""
+    entries = [r.strip() for r in requirements if re.match(r"\s*uv\b(?![-.])", r, re.I)]
+    match = (
+        re.fullmatch(r"uv\s*==\s*((?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2})", entries[0], re.I)
+        if len(entries) == 1
+        else None
+    )
+    if match is None:
+        raise ValueError("lint must specify exactly one unconditional stable uv==X.Y.Z pin")
+    version = match[1]
+    if tuple(map(int, version.split("."))) < MINIMUM_UV:
+        raise ValueError(f"uv {version} is below the GHSA-hq85-5cpj-mr62 security floor")
+    return version
+
 
 class UVPinTests(unittest.TestCase):
     """Require the manifest and lock to retain the uv security fix."""
 
-    def test_manifest_requires_fixed_uv(self) -> None:
-        """Reject a lint group that restores the vulnerable installer."""
+    def test_manifest_and_lock_agree_on_patched_uv(self) -> None:
+        """Check the security floor and reject a stale or ambiguous lock."""
         root = Path(__file__).resolve().parents[1]
         manifest = tomllib.loads((root / "pyproject.toml").read_text())
-        self.assertIn("uv==0.13.4", manifest["dependency-groups"]["lint"])
-
-    def test_lock_resolves_fixed_uv(self) -> None:
-        """Reject a stale lock even when the manifest has been corrected."""
-        root = Path(__file__).resolve().parents[1]
         lock = tomllib.loads((root / "uv.lock").read_text())
-        versions = {package["version"] for package in lock["package"] if package["name"] == "uv"}
-        self.assertEqual(versions, {"0.13.4"})
+        pin = pinned_uv_version(manifest["dependency-groups"]["lint"])
+        versions = [package["version"] for package in lock["package"] if package["name"] == "uv"]
+        self.assertEqual(versions, [pin])
+
+    def test_uv_pin_policy(self) -> None:
+        """Allow security fixes and later releases without accepting a weaker pin."""
+        for version in ("0.13.4", "0.13.10", "0.14.0", "1.0.0"):
+            with self.subTest(version=version):
+                self.assertEqual(pinned_uv_version([f"uv=={version}"]), version)
+        for requirements in (
+            ["uv-tool==1.0.0"],
+            ["uv==0.13.3"],
+            ["uv>=0.13.4"],
+            ["uv==0.13.*"],
+            ["uv==0.14.0rc1"],
+            ["uv==0.14.0; python_version >= '3.12'"],
+            ["uv==0.13.4", "UV==0.14.0"],
+        ):
+            with self.subTest(requirements=requirements), self.assertRaises(ValueError):
+                pinned_uv_version(requirements)
 
     def test_guardrail_uses_trusted_pytest(self) -> None:
         """Retain the parent's pytest fix without restoring target-owned tooling."""
