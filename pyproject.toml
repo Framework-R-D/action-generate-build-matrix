@@ -7,7 +7,7 @@ requires-python = "==3.12.*"
 lint = [
   "mypy==2.4.1",
   "ruff==0.17.7",
-  "uv==0.13.4",
+  "uv==0.13.16",
   "yamllint==1.38.0",
 ]
 test = [
