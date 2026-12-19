@@ -17,14 +17,14 @@ class UVPinTests(unittest.TestCase):
         """Reject a lint group that restores the vulnerable installer."""
         root = Path(__file__).resolve().parents[1]
         manifest = tomllib.loads((root / "pyproject.toml").read_text())
-        self.assertIn("uv==0.13.4", manifest["dependency-groups"]["lint"])
+        self.assertIn("uv==0.13.16", manifest["dependency-groups"]["lint"])
 
     def test_lock_resolves_fixed_uv(self) -> None:
         """Reject a stale lock even when the manifest has been corrected."""
         root = Path(__file__).resolve().parents[1]
         lock = tomllib.loads((root / "uv.lock").read_text())
         versions = {package["version"] for package in lock["package"] if package["name"] == "uv"}
-        self.assertEqual(versions, {"0.13.4"})
+        self.assertEqual(versions, {"0.13.16"})
 
     def test_guardrail_uses_trusted_pytest(self) -> None:
         """Retain the parent's pytest fix without restoring target-owned tooling."""
