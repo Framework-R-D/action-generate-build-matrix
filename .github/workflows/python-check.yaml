@@ -13,6 +13,7 @@ permissions:
 
 jobs:
   setup:
+    name: python-setup
     runs-on: ubuntu-latest
     outputs:
       ref: ${{ steps.setup.outputs.ref }}
@@ -83,3 +84,19 @@ jobs:
             --cov=. \
             --cov-report=term-missing \
             --cov-fail-under=80
+
+  python-ci-gate:
+    needs: [setup, python-check, python-test]
+    if: always()
+    permissions: {}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify required Python job results
+        env:
+          JOBS: ${{ toJSON(needs) }}
+          RUN_PYTHON: ${{ github.event_name != 'pull_request' || needs.setup.outputs.has_changes == 'true' }}
+        run: |
+          jq -e --arg python "$RUN_PYTHON" '
+            def ok: . == "success" or ($python == "false" and . == "skipped");
+            .setup.result == "success" and all(.["python-check"].result, .["python-test"].result; ok)
+          ' <<< "$JOBS"
