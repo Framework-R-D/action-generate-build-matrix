@@ -5,7 +5,7 @@ requires-python = "==3.12.*"
 
 [dependency-groups]
 lint = [
-  "mypy==2.4.1",
+  "mypy==2.5.0",
   "ruff==0.17.7",
   "uv==0.13.17",
   "yamllint==1.38.0",
